@@ -1,0 +1,295 @@
+.menu-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 10px;
+  z-index: 9999;
+  backdrop-filter: blur(12px);
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.88),
+    rgba(232, 238, 244, 0.62)
+  );
+  border-bottom: 1px solid rgba(0, 0, 0, 0.28);
+  box-shadow:
+    inset 0 1px rgba(255, 255, 255, 0.92),
+    0 1px 4px rgba(0, 0, 0, 0.18);
+  user-select: none;
+  font-family: "Lucida Grande", "Helvetica Neue", sans-serif;
+  font-size: 13px;
+  color: #111;
+  animation: menuBarReveal 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes menuBarReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.menu-bar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 50%;
+  background: linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.55),
+    transparent
+  );
+  pointer-events: none;
+}
+
+.menu-bar-left,
+.menu-bar-right {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.menu-bar-system {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.menu-bar-apple {
+  position: relative;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #111;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  animation: starGlow 7.5s ease-in-out 2.5s infinite;
+}
+
+.menu-bar-apple::after {
+  content: "";
+  position: absolute;
+  inset: -2px -6px;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.85) 45%,
+    rgba(165, 215, 255, 0.7) 52%,
+    transparent 75%
+  );
+  transform: translateX(-150%);
+  pointer-events: none;
+  animation: starShimmer 7.5s ease-in-out 2.5s infinite;
+}
+
+@keyframes starShimmer {
+  0% {
+    transform: translateX(-150%);
+  }
+  14% {
+    transform: translateX(150%);
+  }
+  100% {
+    transform: translateX(150%);
+  }
+}
+
+@keyframes starGlow {
+  0%,
+  16%,
+  100% {
+    background: transparent;
+    box-shadow: none;
+  }
+  7% {
+    background: rgba(255, 255, 255, 0.45);
+    box-shadow:
+      0 0 8px rgba(100, 175, 255, 0.55),
+      inset 0 0 4px rgba(255, 255, 255, 0.8);
+  }
+}
+
+.menu-bar-apple:hover,
+.menu-bar-apple--open {
+  background: linear-gradient(180deg, #5ba4f5, #256bd6);
+  color: #fff;
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.45);
+  animation: none;
+}
+
+.menu-bar-apple:hover::after,
+.menu-bar-apple--open::after,
+.menu-bar-apple--discovered::after {
+  animation: none;
+  opacity: 0;
+}
+
+.menu-bar-apple--discovered {
+  animation: none;
+}
+
+.menu-bar-active-app {
+  padding: 0 6px;
+  font-weight: 700;
+  font-size: 12.5px;
+  letter-spacing: -0.01em;
+  color: #111;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.menu-bar-item {
+  border: none;
+  background: transparent;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  color: inherit;
+  white-space: nowrap;
+}
+
+.menu-bar-item:hover {
+  background: rgba(255, 255, 255, 0.58);
+  box-shadow: inset 0 1px rgba(255, 255, 255, 0.8);
+}
+
+.menu-bar-item:active {
+  background: rgba(180, 180, 180, 0.35);
+}
+
+.menu-bar-clock {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.menu-bar-sound {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 19px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: rgba(17, 22, 28, 0.62);
+  cursor: pointer;
+}
+
+.menu-bar-sound:hover {
+  background: rgba(255, 255, 255, 0.58);
+  color: #111;
+}
+
+.menu-bar-sound[aria-pressed="true"] {
+  color: #1857b8;
+}
+
+.menu-bar-dropdown {
+  position: absolute;
+  top: calc(100% + 2px);
+  left: 0;
+  min-width: 214px;
+  padding: 5px 0;
+  border-radius: 7px;
+  border: 1px solid rgba(25, 32, 42, 0.35);
+  background: rgba(246, 249, 253, 0.92);
+  backdrop-filter: blur(20px) saturate(1.4);
+  box-shadow:
+    0 14px 32px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  z-index: 10000;
+}
+
+.menu-bar-dropdown[hidden] {
+  display: none;
+}
+
+.menu-bar-dropdown__item {
+  display: block;
+  width: 100%;
+  padding: 5px 14px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #141920;
+  cursor: pointer;
+}
+
+.menu-bar-dropdown__item:hover {
+  background: linear-gradient(180deg, #5ba4f5, #256bd6);
+  color: #ffffff;
+}
+
+.menu-bar-dropdown__divider {
+  height: 1px;
+  margin: 4px 0;
+  background: rgba(24, 34, 48, 0.14);
+}
+
+@media (max-width: 720px) {
+  .menu-bar {
+    height: 28px;
+    padding: 0 8px;
+  }
+
+  .menu-bar-apple {
+    height: 22px;
+    padding: 0 9px;
+  }
+}
+
+@media (max-width: 480px) {
+  .menu-bar-left {
+    gap: 2px;
+  }
+
+  .menu-bar-active-app {
+    padding: 0 4px;
+    font-size: 12px;
+  }
+
+  .menu-bar-item {
+    padding: 2px 6px;
+    font-size: 12px;
+  }
+
+  .menu-bar-clock {
+    font-size: 11.5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-bar,
+  .menu-bar-apple,
+  .menu-bar-apple::after {
+    animation: none;
+  }
+}
