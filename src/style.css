@@ -35,11 +35,6 @@ body {
   height: 100%;
   display: block;
   touch-action: none;
-  opacity: 0;
-  transition: opacity 0.85s ease-out;
-}
-
-.webgl--ready {
   opacity: 1;
 }
 

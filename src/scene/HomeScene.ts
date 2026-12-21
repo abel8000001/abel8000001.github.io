@@ -18,7 +18,8 @@ export type HomeScene = {
 export async function createHomeScene(
   canvas: HTMLCanvasElement,
   onBackgroundClick?: () => void,
-  onEarthReset?: () => void
+  onEarthReset?: () => void,
+  onProgress?: (fraction: number) => void
 ): Promise<HomeScene> {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
@@ -64,7 +65,13 @@ export async function createHomeScene(
   let spinVelY = 0;
   let spinVelX = 0;
 
-  const environmentMap = setupEnvironment(scene, renderer);
+  const isCompactDevice =
+    window.innerWidth < 720 ||
+    (typeof navigator !== "undefined" &&
+      navigator.hardwareConcurrency > 0 &&
+      navigator.hardwareConcurrency <= 4);
+
+  const environmentMap = setupEnvironment(scene, renderer, isCompactDevice);
   const lightDirection = new THREE.Vector3(0.55, 0.38, 0.74).normalize();
   setupLights(scene, lightDirection);
 
@@ -72,14 +79,37 @@ export async function createHomeScene(
   const shootingStars = createShootingStars();
   scene.add(starfield.group, shootingStars.group);
 
-  const font = await new FontLoader().loadAsync(fontUrl);
+  let loadedCount = 0;
+  const totalAssets = 6;
+  const trackAsset = <T>(promise: Promise<T>): Promise<T> =>
+    promise.finally(() => {
+      loadedCount += 1;
+      onProgress?.((loadedCount / totalAssets) * 0.85);
+    });
+
+  const texTier = isCompactDevice ? "1k" : "2k";
+
+  const [font, dayMap, nightMap, normalMap, roughnessMap, cloudsMap] =
+    await Promise.all([
+      trackAsset(new FontLoader().loadAsync(fontUrl)),
+      trackAsset(assets.loadAsync(`textures/${texTier}_earth_daymap.webp`, "srgb")),
+      trackAsset(assets.loadAsync(`textures/${texTier}_earth_nightmap.webp`, "srgb")),
+      trackAsset(assets.loadAsync(`textures/${texTier}_earth_normal_map.webp`, "data")),
+      trackAsset(
+        assets.loadAsync(`textures/${texTier}_earth_roughness_map.webp`, "data")
+      ),
+      trackAsset(assets.loadAsync(`textures/${texTier}_earth_clouds.webp`, "data")),
+    ]);
+
   const earth = createEarth({
-    dayMap: assets.load("textures/2k_earth_daymap.jpg", "srgb"),
-    nightMap: assets.load("textures/2k_earth_nightmap.jpg", "srgb"),
-    normalMap: assets.load("textures/2k_earth_normal_map.png", "data"),
-    roughnessMap: assets.load("textures/2k_earth_roughness_map.png", "data"),
-    cloudsMap: assets.load("textures/2k_earth_clouds.jpg", "data"),
+    dayMap,
+    nightMap,
+    normalMap,
+    roughnessMap,
+    cloudsMap,
     lightDirection,
+    segments: isCompactDevice ? 48 : 64,
+    haloSegments: isCompactDevice ? 28 : 32,
   });
   const earthRing = createTextRing({
     font,
@@ -89,6 +119,8 @@ export async function createHomeScene(
     radius: 1.07,
     rotationSpeed: 0.25,
     tiltDegrees: 10,
+    curveSegments: isCompactDevice ? 8 : 11,
+    bevelSegments: isCompactDevice ? 3 : 4,
   });
 
   const planetRig = new THREE.Group();
@@ -299,6 +331,7 @@ export async function createHomeScene(
     starfield.update(realElapsed, delta);
     shootingStars.setReducedMotion(reducedMotion);
     shootingStars.update(realElapsed, delta);
+    earth.setReducedMotion(reducedMotion);
     for (const sceneObject of sceneObjects) {
       sceneObject.update(motionElapsed, delta);
     }
@@ -308,6 +341,15 @@ export async function createHomeScene(
   };
 
   resize();
+
+  // Warm up shaders and upload 2K textures to GPU before revealing scene
+  earth.update(0, 0);
+  earthRing.update(0, 0);
+  starfield.update(0, 0);
+  renderer.compile(scene, camera);
+  renderer.render(scene, camera);
+  onProgress?.(1);
+
   window.addEventListener("resize", resize);
   window.addEventListener("pointermove", handleWindowPointerMove);
   canvas.addEventListener("pointermove", handlePointerMove);
@@ -360,9 +402,13 @@ function createRenderer(canvas: HTMLCanvasElement) {
 
 function setupEnvironment(
   scene: THREE.Scene,
-  renderer: THREE.WebGLRenderer
+  renderer: THREE.WebGLRenderer,
+  isCompactDevice: boolean
 ) {
-  const envMap = createChromeEnvironment(renderer);
+  const resolution = isCompactDevice
+    ? { width: 1024, height: 512 }
+    : { width: 2048, height: 1024 };
+  const envMap = createChromeEnvironment(renderer, undefined, resolution);
   scene.environment = envMap.texture;
   return envMap;
 }

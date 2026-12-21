@@ -4,6 +4,7 @@ import { destinations } from "./config/destinations";
 import { SoundEngine } from "./lib/SoundEngine";
 import { createHomeScene } from "./scene/HomeScene";
 import { createAboutAppContent, createContactAppContent } from "./ui/apps";
+import { BootScreen, preloadImage } from "./ui/BootScreen";
 import { MenuBar } from "./ui/MenuBar";
 import {
   WindowManager,
@@ -15,6 +16,8 @@ const app = document.querySelector<HTMLDivElement>("#app");
 if (!app) {
   throw new Error("App container not found");
 }
+
+const boot = new BootScreen();
 
 const canvas = document.createElement("canvas");
 canvas.className = "webgl";
@@ -72,15 +75,36 @@ const openDestination = (id: string) => {
   }
 };
 
-const scene = await createHomeScene(
-  canvas,
-  () => {
-    windows.blurAll();
-  },
-  () => {
-    sound.playClick();
-  }
-);
+let wallpaperProgress = 0;
+let sceneProgress = 0;
+
+const updateBootProgress = () => {
+  boot.setProgress(0.08 + wallpaperProgress * 0.15 + sceneProgress * 0.77);
+};
+
+const wallpaperPromise = preloadImage(
+  `${import.meta.env.BASE_URL}wallpaper.webp`
+).finally(() => {
+  wallpaperProgress = 1;
+  updateBootProgress();
+});
+
+const [scene] = await Promise.all([
+  createHomeScene(
+    canvas,
+    () => {
+      windows.blurAll();
+    },
+    () => {
+      sound.playClick();
+    },
+    (fraction) => {
+      sceneProgress = fraction;
+      updateBootProgress();
+    }
+  ),
+  wallpaperPromise,
+]);
 
 const menuBar = new MenuBar({
   items: [
@@ -118,6 +142,12 @@ const menuBar = new MenuBar({
 });
 
 scene.start();
+
+// Wait one frame so the scene and MenuBar paint cleanly behind the curtain
+await new Promise<void>((resolve) => {
+  window.requestAnimationFrame(() => resolve());
+});
+void boot.finish();
 
 window.addEventListener("pagehide", () => {
   scene.dispose();

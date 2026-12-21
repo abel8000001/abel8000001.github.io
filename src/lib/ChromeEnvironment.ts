@@ -15,15 +15,16 @@ export const DEFAULT_CHROME_ENV_PARAMS: ChromeEnvironmentParams = {
 };
 
 /**
- * Generates a high-resolution (2048x1024) equirectangular studio reflection map
- * tuned for mirror-sharp pure liquid mercury.
+ * Generates an equirectangular studio reflection map tuned for mirror-sharp
+ * pure liquid mercury (2048x1024 desktop default, 1024x512 compact/mobile).
  */
 export function createChromeEnvironment(
   renderer: THREE.WebGLRenderer,
-  params: ChromeEnvironmentParams = DEFAULT_CHROME_ENV_PARAMS
+  params: ChromeEnvironmentParams = DEFAULT_CHROME_ENV_PARAMS,
+  resolution: { width: number; height: number } = { width: 2048, height: 1024 }
 ): THREE.WebGLRenderTarget {
-  const width = 2048;
-  const height = 1024;
+  const { width, height } = resolution;
+  const arcResScale = height / 1024;
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -148,30 +149,30 @@ export function createChromeEnvironment(
 
     drawSinuousArc(
       height * 0.34,
-      28,
+      28 * arcResScale,
       0.3,
-      12,
+      12 * arcResScale,
       `rgba(245, 250, 255, ${lightArcAlpha})`
     );
     drawSinuousArc(
       height * 0.46,
-      16,
+      16 * arcResScale,
       1.1,
-      7,
+      7 * arcResScale,
       `rgba(16, 26, 44, ${darkArcAlpha})`
     );
     drawSinuousArc(
       height * 0.58,
-      22,
+      22 * arcResScale,
       2.2,
-      10,
+      10 * arcResScale,
       `rgba(245, 250, 255, ${lightArcAlpha * 0.9})`
     );
     drawSinuousArc(
       height * 0.68,
-      18,
+      18 * arcResScale,
       0.7,
-      6,
+      6 * arcResScale,
       `rgba(26, 40, 62, ${darkArcAlpha * 0.85})`
     );
     ctx.restore();

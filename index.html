@@ -5,8 +5,110 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>abelOS</title>
+    <meta name="description" content="personal space in orbit." />
+    <meta name="theme-color" content="#000000" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="abelOS" />
+    <meta property="og:url" content="https://abel8000001.github.io/" />
+    <meta property="og:title" content="abelOS" />
+    <meta property="og:description" content="personal space in orbit." />
+    <meta
+      property="og:image"
+      content="https://abel8000001.github.io/og-image.jpg"
+    />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="Nocturnal view of Earth from orbit with a glowing golden beacon over Medellín, Colombia against deep blue cosmic rays."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="abelOS" />
+    <meta name="twitter:description" content="personal space in orbit." />
+    <meta
+      name="twitter:image"
+      content="https://abel8000001.github.io/og-image.jpg"
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: #000000;
+      }
+
+      #boot-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 20000;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 36px;
+        background: #000000;
+        opacity: 1;
+        transition: opacity 0.8s ease-out;
+      }
+
+      #boot-screen.boot-screen--hidden {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      .boot-screen__logo {
+        width: 64px;
+        height: 64px;
+        display: block;
+      }
+
+      .boot-screen__track {
+        width: min(210px, 56vw);
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.22);
+        overflow: hidden;
+      }
+
+      .boot-screen__fill {
+        width: 8%;
+        height: 100%;
+        border-radius: 999px;
+        background: #ffffff;
+        transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #boot-screen,
+        .boot-screen__fill {
+          transition: none;
+        }
+      }
+    </style>
   </head>
   <body>
+    <div
+      id="boot-screen"
+      role="progressbar"
+      aria-label="Loading abelOS"
+      aria-valuemin="0"
+      aria-valuemax="100"
+      aria-valuenow="8"
+    >
+      <svg
+        class="boot-screen__logo"
+        viewBox="0 0 64 64"
+        aria-hidden="true"
+      >
+        <polygon
+          points="32,4 38.76,22.7 58.63,23.35 42.94,35.55 48.46,54.65 32,43.5 15.54,54.65 21.06,35.55 5.37,23.35 25.24,22.7"
+          fill="#ffffff"
+        />
+      </svg>
+      <div class="boot-screen__track">
+        <div class="boot-screen__fill" id="boot-progress-fill"></div>
+      </div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

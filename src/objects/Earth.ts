@@ -1,9 +1,11 @@
 import * as THREE from "three";
+import { createMorseSampler } from "../lib/MorseCode";
 import type { SceneObject } from "../types/SceneObject";
 
 export type Earth = SceneObject & {
   globe: THREE.Mesh;
   setUserRotation: (yaw: number, pitch: number) => void;
+  setReducedMotion: (reduced: boolean) => void;
 };
 
 export type EarthOptions = {
@@ -25,15 +27,18 @@ export type EarthOptions = {
 
   cloudOpacity?: number;
   segments?: number;
+  haloSegments?: number;
 };
 
 const GLOBE_VERTEX_SHADER = /* glsl */ `
   varying vec2 vUv;
   varying vec3 vWorldNormal;
   varying vec3 vWorldPosition;
+  varying vec3 vLocalDir;
 
   void main() {
     vUv = uv;
+    vLocalDir = normalize(position);
     vec4 worldPos = modelMatrix * vec4(position, 1.0);
     vWorldPosition = worldPos.xyz;
     vWorldNormal = normalize(mat3(modelMatrix) * normal);
@@ -46,11 +51,18 @@ const GLOBE_FRAGMENT_SHADER = /* glsl */ `
   uniform sampler2D uNightMap;
   uniform sampler2D uNormalMap;
   uniform sampler2D uRoughnessMap;
+  uniform sampler2D uCloudsMap;
   uniform vec3 uLightDirection;
+  uniform float uTime;
+  uniform float uCloudOffsetU;
+  uniform float uShimmerStrength;
+  uniform vec3 uBeaconDir;
+  uniform float uBeaconPulse;
 
   varying vec2 vUv;
   varying vec3 vWorldNormal;
   varying vec3 vWorldPosition;
+  varying vec3 vLocalDir;
 
   vec3 perturbNormal(vec3 N, vec3 pos, vec2 uv, vec3 mapN) {
     vec3 dp1 = dFdx(pos);
@@ -70,6 +82,7 @@ const GLOBE_FRAGMENT_SHADER = /* glsl */ `
 
   void main() {
     vec3 geomN = normalize(vWorldNormal);
+    vec3 localDir = normalize(vLocalDir);
     vec3 V = normalize(cameraPosition - vWorldPosition);
     vec3 L = normalize(uLightDirection);
 
@@ -89,9 +102,57 @@ const GLOBE_FRAGMENT_SHADER = /* glsl */ `
     float specBase = pow(max(dot(N, H), 0.0), specPower) * gloss;
     float fresnel = pow(1.0 - max(dot(geomN, V), 0.0), 3.4);
 
+    // Lightweight seam-free 3D trigonometric scintillation
+    float pA =
+      sin(dot(localDir, vec3(53.0, 31.0, -41.0))) * 2.1 +
+      cos(dot(localDir, vec3(-29.0, 61.0, 47.0))) * 2.1 +
+      sin(dot(localDir, vec3(37.0, -43.0, 59.0))) * 1.9;
+    float pB =
+      sin(dot(localDir, vec3(113.0, -79.0, 89.0))) * 2.4 +
+      cos(dot(localDir, vec3(71.0, 127.0, -97.0))) * 2.4;
+    float waveA = sin(uTime * 2.4 + pA);
+    float glint = pow(0.5 + 0.5 * sin(uTime * 4.3 + pB), 3.0);
+
+    float nightLuma = dot(nightTex, vec3(0.299, 0.587, 0.114));
+    float baseSwing = mix(0.45, 0.28, smoothstep(0.18, 0.88, nightLuma));
+    float glintBoost = mix(0.75, 0.32, smoothstep(0.18, 0.88, nightLuma)) * glint;
+    float limbFactor = 1.0 + fresnel * 0.55;
+    float shimmer = max(
+      0.35,
+      1.0 + (waveA * baseSwing + glintBoost - 0.18) * limbFactor * uShimmerStrength
+    );
+    float tintMix = clamp(0.45 + waveA * 0.35 + glint * 0.45, 0.0, 1.0);
+    vec3 nightTint = mix(
+      vec3(1.14, 0.82, 0.46),
+      vec3(1.32, 1.12, 0.88),
+      mix(0.5, tintMix, uShimmerStrength)
+    );
+
+    // Softly dim city lights beneath drifting cloud wisps
+    float cloudCover = texture2D(uCloudsMap, vec2(vUv.x - uCloudOffsetU, vUv.y)).r;
+    float cloudAtten = 1.0 - cloudCover * 0.42;
+
+    // Medellin, Colombia ("HOME" Morse beacon)
+    float beaconDist = length(localDir - uBeaconDir);
+    float medellinCityMask = exp(-pow(beaconDist / 0.011, 2.0));
+    float beaconCore = exp(-pow(beaconDist / 0.0055, 2.0));
+    float beaconHalo = exp(-pow(beaconDist / 0.018, 2.0));
+    float beaconCloudAtten = mix(1.0, cloudAtten, 0.25);
+
+    float cityMod = mix(
+      shimmer * cloudAtten,
+      mix(0.22, 1.25, uBeaconPulse) * beaconCloudAtten,
+      medellinCityMask
+    );
+    vec3 cityTint = mix(nightTint, vec3(1.20, 0.98, 0.72), medellinCityMask);
+    vec3 beaconLight =
+      vec3(1.0, 0.92, 0.74) * beaconCore * 1.55 +
+      vec3(1.0, 0.74, 0.36) * beaconHalo * 0.45;
+
     vec3 color = dayTex * vec3(0.045, 0.075, 0.145) * (0.45 + 0.85 * moonlit);
     color += vec3(0.58, 0.78, 1.0) * specBase * 0.22;
-    color += nightTex * vec3(1.18, 0.96, 0.70) * 1.55;
+    color += nightTex * cityTint * 1.55 * cityMod;
+    color += beaconLight * uBeaconPulse * beaconCloudAtten;
     color += vec3(0.24, 0.58, 1.0) * fresnel * 0.42;
 
     gl_FragColor = vec4(color, 1.0);
@@ -138,6 +199,18 @@ const HALO_FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
+function latLonToSphereDir(latDeg: number, lonDeg: number): THREE.Vector3 {
+  const u = (lonDeg + 180) / 360;
+  const v = (latDeg + 90) / 180;
+  const phi = u * Math.PI * 2;
+  const theta = (1 - v) * Math.PI;
+  return new THREE.Vector3(
+    -Math.cos(phi) * Math.sin(theta),
+    Math.cos(theta),
+    Math.sin(phi) * Math.sin(theta)
+  ).normalize();
+}
+
 export function createEarth({
   dayMap,
   nightMap,
@@ -157,13 +230,21 @@ export function createEarth({
 
   cloudOpacity = 0.34,
   segments = 64,
+  haloSegments = 32,
 }: EarthOptions): Earth {
   const group = new THREE.Group();
   const baseTilt = THREE.MathUtils.degToRad(tiltDegrees);
   let userYaw = 0;
   let userPitch = 0;
+  let shaderTime = 0;
+  let reducedMotion = false;
 
   const lightUniform = lightDirection.clone().normalize();
+  const medellinDir = latLonToSphereDir(6.2442, -75.5812);
+  const homeMorse = createMorseSampler("HOME");
+
+  cloudsMap.wrapS = THREE.RepeatWrapping;
+  cloudsMap.needsUpdate = true;
 
   const globeGeometry = new THREE.SphereGeometry(radius, segments, segments);
   const globeMaterial = new THREE.ShaderMaterial({
@@ -172,7 +253,13 @@ export function createEarth({
       uNightMap: { value: nightMap },
       uNormalMap: { value: normalMap },
       uRoughnessMap: { value: roughnessMap },
+      uCloudsMap: { value: cloudsMap },
       uLightDirection: { value: lightUniform },
+      uTime: { value: 0 },
+      uCloudOffsetU: { value: 0 },
+      uShimmerStrength: { value: 1 },
+      uBeaconDir: { value: medellinDir },
+      uBeaconPulse: { value: 0 },
     },
     vertexShader: GLOBE_VERTEX_SHADER,
     fragmentShader: GLOBE_FRAGMENT_SHADER,
@@ -201,8 +288,8 @@ export function createEarth({
 
   const haloGeometry = new THREE.SphereGeometry(
     radius * haloScale,
-    segments,
-    segments
+    haloSegments,
+    haloSegments
   );
   const haloMaterial = new THREE.ShaderMaterial({
     uniforms: {
@@ -222,15 +309,28 @@ export function createEarth({
   group.rotation.x = baseTilt;
   group.add(globe, clouds, halo);
 
-  const update = (elapsed: number, _delta: number) => {
+  const update = (elapsed: number, delta: number) => {
+    shaderTime += delta;
     group.rotation.x = baseTilt + userPitch;
     globe.rotation.y = elapsed * globeRotationSpeed + userYaw;
     clouds.rotation.y = elapsed * cloudRotationSpeed + userYaw;
+
+    globeMaterial.uniforms.uTime.value = shaderTime;
+    globeMaterial.uniforms.uCloudOffsetU.value =
+      (clouds.rotation.y - globe.rotation.y) / (Math.PI * 2);
+    globeMaterial.uniforms.uShimmerStrength.value = reducedMotion ? 0 : 1;
+    globeMaterial.uniforms.uBeaconPulse.value = reducedMotion
+      ? 0.65
+      : homeMorse.sample(shaderTime);
   };
 
   const setUserRotation = (yaw: number, pitch: number) => {
     userYaw = yaw;
     userPitch = pitch;
+  };
+
+  const setReducedMotion = (reduced: boolean) => {
+    reducedMotion = reduced;
   };
 
   const dispose = () => {
@@ -248,6 +348,7 @@ export function createEarth({
     globe,
     update,
     setUserRotation,
+    setReducedMotion,
     dispose,
   };
 }

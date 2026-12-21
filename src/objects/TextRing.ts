@@ -64,13 +64,13 @@ export function createTextRing({
   letterSpacingRatio = 0.14,
   spaceAdvanceRatio = 0.65,
   separatorGapRatio = 0.95,
-  color = 0xc8d4e4,
+  color = 0xc7d4e5,
   metalness = 1,
-  roughness = 0,
+  roughness = 0.12,
   tiltDegrees = 0,
   rotationSpeed = -0.25,
-  curveSegments = 18,
-  bevelSegments = 8,
+  curveSegments = 11,
+  bevelSegments = 4,
 }: TextRingConfig): TextRing {
   const group = new THREE.Group();
   const ringPivot = new THREE.Group();
@@ -197,26 +197,47 @@ export function createTextRing({
     };
   };
 
-  // Stage 1: Measure at reference size & auto-scale cleanly to fit slotArc
-  let ringData = buildCacheForScale(size, depth);
+  // Stage 1: Measure width cheaply from 2D shapes so beveled 3D glyphs build once
+  let finalSize = size;
+  let finalDepth = depth;
 
-  if (autoScale && ringData.phrase.width > 0) {
-    const sepWidth = ringData.separator ? ringData.separator.width : 0;
-    const sepMargin = cleanSep ? 2 * size * separatorGapRatio : size * 1.2;
-    const neededSlotArc = ringData.phrase.width + sepWidth + sepMargin;
+  if (autoScale) {
+    const widthCache = new Map<string, number>();
+    const phraseWidth = measureStringWidth(
+      cleanText,
+      font,
+      size,
+      letterSpacingRatio,
+      spaceAdvanceRatio,
+      widthCache
+    );
+    if (phraseWidth > 0) {
+      const sepWidth = cleanSep
+        ? measureStringWidth(
+            cleanSep,
+            font,
+            size,
+            letterSpacingRatio,
+            spaceAdvanceRatio,
+            widthCache
+          )
+        : 0;
+      const sepMargin = cleanSep ? 2 * size * separatorGapRatio : size * 1.2;
+      const neededSlotArc = phraseWidth + sepWidth + sepMargin;
 
-    if (neededSlotArc > 0) {
-      const scaleFactor = THREE.MathUtils.clamp(
-        slotArc / neededSlotArc,
-        0.35,
-        1.65
-      );
-      if (Math.abs(scaleFactor - 1) > 0.01) {
-        ringData.dispose();
-        ringData = buildCacheForScale(size * scaleFactor, depth * scaleFactor);
+      if (neededSlotArc > 0) {
+        const scaleFactor = THREE.MathUtils.clamp(
+          slotArc / neededSlotArc,
+          0.35,
+          1.65
+        );
+        finalSize = size * scaleFactor;
+        finalDepth = depth * scaleFactor;
       }
     }
   }
+
+  const ringData = buildCacheForScale(finalSize, finalDepth);
 
   // Stage 2 & 3: Exact 360° slot placement + cylindrical bending
   const bentGeometries: THREE.BufferGeometry[] = [];
@@ -247,13 +268,10 @@ export function createTextRing({
 
   ringData.dispose();
 
-  const material = new THREE.MeshPhysicalMaterial({
+  const material = new THREE.MeshStandardMaterial({
     color,
     metalness,
     roughness,
-    clearcoat: 1,
-    clearcoatRoughness: 0.2,
-    reflectivity: 1,
     envMapIntensity: 2.5,
   });
 
@@ -288,6 +306,61 @@ export function createTextRing({
     update,
     dispose,
   };
+}
+
+function measureStringWidth(
+  str: string,
+  font: Font,
+  glyphSize: number,
+  letterSpacingRatio: number,
+  spaceAdvanceRatio: number,
+  widthCache: Map<string, number>
+): number {
+  const letterSpacing = glyphSize * letterSpacingRatio;
+  const spaceAdvance = glyphSize * spaceAdvanceRatio;
+  const bevelPadding = 2 * Math.min(glyphSize * 0.05, 0.005);
+
+  let cursorX = 0;
+  let endedWithGlyph = false;
+
+  for (const char of str) {
+    if (char === " ") {
+      cursorX += spaceAdvance;
+      endedWithGlyph = false;
+      continue;
+    }
+
+    let charWidth = widthCache.get(char);
+    if (charWidth === undefined) {
+      const shapes = font.generateShapes(char, glyphSize);
+      let minX = Infinity;
+      let maxX = -Infinity;
+
+      for (const shape of shapes) {
+        for (const pt of shape.getPoints(4)) {
+          if (pt.x < minX) minX = pt.x;
+          if (pt.x > maxX) maxX = pt.x;
+        }
+      }
+
+      charWidth =
+        Number.isFinite(minX) && Number.isFinite(maxX)
+          ? Math.max(0, maxX - minX) + bevelPadding
+          : 0;
+      widthCache.set(char, charWidth);
+    }
+
+    if (charWidth <= 0) {
+      cursorX += spaceAdvance;
+      endedWithGlyph = false;
+      continue;
+    }
+
+    cursorX += charWidth + letterSpacing;
+    endedWithGlyph = true;
+  }
+
+  return endedWithGlyph ? Math.max(0, cursorX - letterSpacing) : cursorX;
 }
 
 function createGlyphGeometry(

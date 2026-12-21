@@ -88,13 +88,13 @@ export class WindowManager {
     const controls = document.createElement("div");
     controls.className = "browser-window__controls";
 
-    const close = createControlButton("close", "Close window", "button_red.png");
+    const close = createControlButton("close", "Close window", "button_red.webp");
     const restoreSize = createControlButton(
       "minimize",
       "Restore original size",
-      "button_yellow.png"
+      "button_yellow.webp"
     );
-    const zoom = createControlButton("zoom", "Zoom window", "button_green.png");
+    const zoom = createControlButton("zoom", "Zoom window", "button_green.webp");
 
     const title = document.createElement("h2");
     title.className = "browser-window__title";
@@ -511,7 +511,7 @@ function createControlButton(
 
   const greyImg = document.createElement("img");
   greyImg.className = "browser-window__control-img--grey";
-  greyImg.src = assetUrl("button_grey.png");
+  greyImg.src = assetUrl("button_grey.webp");
   greyImg.alt = "";
   greyImg.draggable = false;
 

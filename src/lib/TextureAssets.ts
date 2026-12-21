@@ -34,6 +34,33 @@ export class TextureAssets {
     return texture;
   }
 
+  loadAsync(
+    path: string,
+    colorSpace: TextureColorSpace = "srgb"
+  ): Promise<THREE.Texture> {
+    return new Promise((resolve) => {
+      const texture = this.loader.load(
+        this.toAssetUrl(path),
+        (loaded) => {
+          resolve(loaded);
+        },
+        undefined,
+        (error: unknown) => {
+          console.error(`[textures] failed: ${path}`, error);
+          resolve(texture);
+        }
+      );
+
+      texture.anisotropy = this.maxAnisotropy;
+      texture.colorSpace =
+        colorSpace === "srgb"
+          ? THREE.SRGBColorSpace
+          : THREE.NoColorSpace;
+
+      this.textures.add(texture);
+    });
+  }
+
   dispose() {
     for (const texture of this.textures) {
       texture.dispose();
