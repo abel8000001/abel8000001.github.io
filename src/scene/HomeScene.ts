@@ -40,7 +40,24 @@ export async function createHomeScene(
   let motionElapsed = 0;
   let realElapsed = 0;
   let introElapsed = 0;
+  let baseCameraX = 0;
   let baseCameraY = 0;
+  let isNarrowViewport = false;
+  let mobileSideMagnitude = 0;
+  let targetMobileSide = 1; // +1 = Earth on left (default), -1 = Earth on right
+  let currentMobileSide = 1;
+  let targetMobileZoom = 0;
+  let currentMobileZoom = 0;
+  let lastBgTapTime = 0;
+  let lastBgTapX = 0;
+  let lastBgTapY = 0;
+
+  const MOBILE_OUT_FOV = 50;
+  const MOBILE_OUT_Z = 4.85;
+  const MOBILE_OUT_Y = 0.08;
+  const MOBILE_IN_FOV = 40;
+  const MOBILE_IN_Z = 3.35;
+  const MOBILE_IN_Y = 0.04;
 
   // Parallax state
   let targetParallaxX = 0;
@@ -62,6 +79,13 @@ export async function createHomeScene(
   let resetStartPitch = 0;
   let dragYaw = 0;
   let dragPitch = 0;
+  // Multi-touch pinch state (mobile zoom)
+  const activePointers = new Map<number, { x: number; y: number }>();
+  let isPinching = false;
+  let pinchOccurred = false;
+  let pinchStartDist = 0;
+  let pinchStartZoom = 0;
+
   let spinVelY = 0;
   let spinVelX = 0;
 
@@ -124,22 +148,60 @@ export async function createHomeScene(
   scene.add(planetRig);
   sceneObjects.push(earth, earthRing);
 
+  const applyCameraPose = () => {
+    if (isNarrowViewport) {
+      const t = currentMobileZoom;
+      const panT = t * t * t;
+      baseCameraX = THREE.MathUtils.lerp(
+        0,
+        mobileSideMagnitude * currentMobileSide,
+        panT
+      );
+      baseCameraY = THREE.MathUtils.lerp(MOBILE_OUT_Y, MOBILE_IN_Y, panT);
+      const nextZ = THREE.MathUtils.lerp(MOBILE_OUT_Z, MOBILE_IN_Z, t);
+      const nextFov = THREE.MathUtils.lerp(MOBILE_OUT_FOV, MOBILE_IN_FOV, t);
+
+      if (Math.abs(camera.fov - nextFov) > 1e-4) {
+        camera.fov = nextFov;
+        camera.updateProjectionMatrix();
+      }
+
+      camera.position.set(
+        baseCameraX + currentParallaxX,
+        baseCameraY + currentParallaxY,
+        nextZ
+      );
+      camera.lookAt(baseCameraX, baseCameraY, 0);
+    } else {
+      baseCameraX = 0;
+      baseCameraY = 0;
+
+      if (Math.abs(camera.fov - 40) > 1e-4) {
+        camera.fov = 40;
+        camera.updateProjectionMatrix();
+      }
+
+      camera.position.set(currentParallaxX, currentParallaxY, 4);
+      camera.lookAt(0, 0, 0);
+    }
+  };
+
   const resize = () => {
     const width = window.innerWidth;
     const height = window.innerHeight;
-    const isNarrow = width < 720;
+    isNarrowViewport = width < 720;
 
-    baseCameraY = isNarrow ? 0.08 : 0;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     camera.aspect = width / height;
-    camera.fov = isNarrow ? 50 : 40;
-    camera.position.set(
-      currentParallaxX,
-      baseCameraY + currentParallaxY,
-      isNarrow ? 4.85 : 4
-    );
-    camera.lookAt(0, 0, 0);
+
+    const halfH = MOBILE_IN_Z * Math.tan(THREE.MathUtils.degToRad(MOBILE_IN_FOV * 0.5));
+    const halfW = halfH * camera.aspect;
+    const apparentRadius = MOBILE_IN_Z / Math.sqrt(MOBILE_IN_Z * MOBILE_IN_Z - 1);
+    const visibleEarthWidth = Math.min(apparentRadius * 0.82, halfW * 1.44);
+    mobileSideMagnitude = halfW - visibleEarthWidth + apparentRadius;
+
+    applyCameraPose();
     camera.updateProjectionMatrix();
   };
 
@@ -179,7 +241,40 @@ export async function createHomeScene(
     targetParallaxY = THREE.MathUtils.clamp(ny, -1, 1) * 0.09;
   };
 
+  const getPinchDistance = () => {
+    const iter = activePointers.values();
+    const first = iter.next().value;
+    const second = iter.next().value;
+    if (!first || !second) {
+      return 0;
+    }
+    return Math.hypot(first.x - second.x, first.y - second.y);
+  };
+
   const handlePointerMove = (event: PointerEvent) => {
+    if (activePointers.has(event.pointerId)) {
+      activePointers.set(event.pointerId, {
+        x: event.clientX,
+        y: event.clientY,
+      });
+    }
+
+    if (isPinching && activePointers.size >= 2) {
+      if (isNarrowViewport) {
+        const span = Math.max(
+          140,
+          Math.min(window.innerWidth, window.innerHeight) * 0.45
+        );
+        const deltaZoom = (getPinchDistance() - pinchStartDist) / span;
+        targetMobileZoom = THREE.MathUtils.clamp(
+          pinchStartZoom + deltaZoom,
+          0,
+          1
+        );
+      }
+      return;
+    }
+
     if (activeDragPointerId !== event.pointerId) {
       return;
     }
@@ -190,6 +285,7 @@ export async function createHomeScene(
     if (!isDragging && Math.hypot(totalDx, totalDy) > 5) {
       isDragging = true;
       isResettingEarth = false;
+      lastBgTapTime = 0;
       canvas.style.cursor = "grabbing";
     }
 
@@ -215,6 +311,31 @@ export async function createHomeScene(
   };
 
   const handlePointerDown = (event: PointerEvent) => {
+    activePointers.set(event.pointerId, {
+      x: event.clientX,
+      y: event.clientY,
+    });
+    canvas.setPointerCapture(event.pointerId);
+
+    if (activePointers.size >= 2) {
+      activeDragPointerId = null;
+      isDragging = false;
+      spinVelX = 0;
+      spinVelY = 0;
+      canvas.style.cursor = "default";
+
+      isPinching = true;
+      pinchOccurred = true;
+      lastBgTapTime = 0;
+      pinchStartDist = getPinchDistance();
+      pinchStartZoom = targetMobileZoom;
+      return;
+    }
+
+    if (pinchOccurred) {
+      return;
+    }
+
     activeDragPointerId = event.pointerId;
     dragStartX = event.clientX;
     dragStartY = event.clientY;
@@ -224,16 +345,26 @@ export async function createHomeScene(
     isDragging = false;
     spinVelY = 0;
     spinVelX = 0;
-    canvas.setPointerCapture(event.pointerId);
   };
 
   const finishDrag = (event: PointerEvent) => {
-    if (activeDragPointerId !== event.pointerId) {
+    activePointers.delete(event.pointerId);
+    if (canvas.hasPointerCapture(event.pointerId)) {
+      canvas.releasePointerCapture(event.pointerId);
+    }
+
+    if (pinchOccurred) {
+      if (activePointers.size < 2) {
+        isPinching = false;
+      }
+      if (activePointers.size === 0) {
+        pinchOccurred = false;
+      }
       return;
     }
 
-    if (canvas.hasPointerCapture(event.pointerId)) {
-      canvas.releasePointerCapture(event.pointerId);
+    if (activeDragPointerId !== event.pointerId) {
+      return;
     }
 
     const wasDragging = isDragging;
@@ -244,20 +375,50 @@ export async function createHomeScene(
     if (!wasDragging) {
       onBackgroundClick?.();
 
-      const isDisplacedOrSpinning =
-        Math.abs(dragYaw) > 0.001 ||
-        Math.abs(dragPitch) > 0.001 ||
-        Math.abs(spinVelY) > 0.001 ||
-        Math.abs(spinVelX) > 0.001;
+      getPointerFromEvent(event);
+      raycaster.setFromCamera(pointer, camera);
+      const hitEarth = raycaster.intersectObject(earth.globe, false).length > 0;
 
-      if (isDisplacedOrSpinning) {
-        getPointerFromEvent(event);
-        raycaster.setFromCamera(pointer, camera);
-        if (raycaster.intersectObject(earth.globe, false).length) {
+      if (hitEarth) {
+        lastBgTapTime = 0;
+
+        const isDisplacedOrSpinning =
+          Math.abs(dragYaw) > 0.001 ||
+          Math.abs(dragPitch) > 0.001 ||
+          Math.abs(spinVelY) > 0.001 ||
+          Math.abs(spinVelX) > 0.001;
+
+        if (isDisplacedOrSpinning) {
           triggerEarthReset();
+        }
+      } else if (isNarrowViewport) {
+        const now = performance.now();
+        if (
+          now - lastBgTapTime < 340 &&
+          Math.hypot(event.clientX - lastBgTapX, event.clientY - lastBgTapY) < 48
+        ) {
+          targetMobileSide = targetMobileSide === -1 ? 1 : -1;
+          lastBgTapTime = 0;
+          onEarthReset?.();
+        } else {
+          lastBgTapTime = now;
+          lastBgTapX = event.clientX;
+          lastBgTapY = event.clientY;
         }
       }
     }
+  };
+
+  const handleWheel = (event: WheelEvent) => {
+    if (!isNarrowViewport) {
+      return;
+    }
+    event.preventDefault();
+    targetMobileZoom = THREE.MathUtils.clamp(
+      targetMobileZoom - event.deltaY * 0.0025,
+      0,
+      1
+    );
   };
 
   const animate = (now: number) => {
@@ -320,9 +481,17 @@ export async function createHomeScene(
       currentParallaxY += (targetParallaxY - currentParallaxY) * parallaxAlpha;
     }
 
-    camera.position.x = currentParallaxX;
-    camera.position.y = baseCameraY + currentParallaxY;
-    camera.lookAt(0, 0, 0);
+    if (reducedMotion) {
+      currentMobileZoom = targetMobileZoom;
+      currentMobileSide = targetMobileSide;
+    } else {
+      const zoomAlpha = 1 - Math.exp(-delta * 10);
+      currentMobileZoom += (targetMobileZoom - currentMobileZoom) * zoomAlpha;
+      const sideAlpha = 1 - Math.exp(-delta * 5.2);
+      currentMobileSide += (targetMobileSide - currentMobileSide) * sideAlpha;
+    }
+
+    applyCameraPose();
 
     starfield.update(realElapsed, delta);
     shootingStars.setReducedMotion(reducedMotion);
@@ -352,6 +521,7 @@ export async function createHomeScene(
   canvas.addEventListener("pointerdown", handlePointerDown);
   canvas.addEventListener("pointerup", finishDrag);
   canvas.addEventListener("pointercancel", finishDrag);
+  canvas.addEventListener("wheel", handleWheel, { passive: false });
 
   return {
     start() {
@@ -367,6 +537,7 @@ export async function createHomeScene(
       canvas.removeEventListener("pointerdown", handlePointerDown);
       canvas.removeEventListener("pointerup", finishDrag);
       canvas.removeEventListener("pointercancel", finishDrag);
+      canvas.removeEventListener("wheel", handleWheel);
 
       starfield.dispose();
       shootingStars.dispose();
