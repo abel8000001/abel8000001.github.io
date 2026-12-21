@@ -71,7 +71,7 @@ export async function createHomeScene(
       navigator.hardwareConcurrency > 0 &&
       navigator.hardwareConcurrency <= 4);
 
-  const environmentMap = setupEnvironment(scene, renderer, isCompactDevice);
+  const environmentMap = setupEnvironment(scene, renderer);
   const lightDirection = new THREE.Vector3(0.55, 0.38, 0.74).normalize();
   setupLights(scene, lightDirection);
 
@@ -87,18 +87,16 @@ export async function createHomeScene(
       onProgress?.((loadedCount / totalAssets) * 0.85);
     });
 
-  const texTier = isCompactDevice ? "1k" : "2k";
-
   const [font, dayMap, nightMap, normalMap, roughnessMap, cloudsMap] =
     await Promise.all([
       trackAsset(new FontLoader().loadAsync(fontUrl)),
-      trackAsset(assets.loadAsync(`textures/${texTier}_earth_daymap.webp`, "srgb")),
-      trackAsset(assets.loadAsync(`textures/${texTier}_earth_nightmap.webp`, "srgb")),
-      trackAsset(assets.loadAsync(`textures/${texTier}_earth_normal_map.webp`, "data")),
+      trackAsset(assets.loadAsync("textures/2k_earth_daymap.webp", "srgb")),
+      trackAsset(assets.loadAsync("textures/2k_earth_nightmap.webp", "srgb")),
+      trackAsset(assets.loadAsync("textures/2k_earth_normal_map.webp", "data")),
       trackAsset(
-        assets.loadAsync(`textures/${texTier}_earth_roughness_map.webp`, "data")
+        assets.loadAsync("textures/2k_earth_roughness_map.webp", "data")
       ),
-      trackAsset(assets.loadAsync(`textures/${texTier}_earth_clouds.webp`, "data")),
+      trackAsset(assets.loadAsync("textures/2k_earth_clouds.webp", "data")),
     ]);
 
   const earth = createEarth({
@@ -119,8 +117,6 @@ export async function createHomeScene(
     radius: 1.07,
     rotationSpeed: 0.25,
     tiltDegrees: 10,
-    curveSegments: isCompactDevice ? 8 : 11,
-    bevelSegments: isCompactDevice ? 3 : 4,
   });
 
   const planetRig = new THREE.Group();
@@ -134,7 +130,7 @@ export async function createHomeScene(
     const isNarrow = width < 720;
 
     baseCameraY = isNarrow ? 0.08 : 0;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, isNarrow ? 1.5 : 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     camera.aspect = width / height;
     camera.fov = isNarrow ? 50 : 40;
@@ -402,13 +398,9 @@ function createRenderer(canvas: HTMLCanvasElement) {
 
 function setupEnvironment(
   scene: THREE.Scene,
-  renderer: THREE.WebGLRenderer,
-  isCompactDevice: boolean
+  renderer: THREE.WebGLRenderer
 ) {
-  const resolution = isCompactDevice
-    ? { width: 1024, height: 512 }
-    : { width: 2048, height: 1024 };
-  const envMap = createChromeEnvironment(renderer, undefined, resolution);
+  const envMap = createChromeEnvironment(renderer);
   scene.environment = envMap.texture;
   return envMap;
 }
