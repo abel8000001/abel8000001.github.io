@@ -29,24 +29,11 @@ export function createAboutAppContent(): HTMLElement {
 
   hero.append(emblem, heading, version, tagline);
 
-  const specsList = document.createElement("dl");
-  specsList.className = "about-app__specs";
+  const copyright = document.createElement("p");
+  copyright.className = "about-app__copyright";
+  copyright.textContent = siteProfile.copyright;
 
-  for (const spec of siteProfile.specs) {
-    const row = document.createElement("div");
-    row.className = "about-app__spec-row";
-
-    const dt = document.createElement("dt");
-    dt.textContent = spec.label;
-
-    const dd = document.createElement("dd");
-    dd.textContent = spec.value;
-
-    row.append(dt, dd);
-    specsList.append(row);
-  }
-
-  root.append(hero, specsList);
+  root.append(hero, copyright);
   return root;
 }
 

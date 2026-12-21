@@ -95,7 +95,7 @@ body {
 .browser-window--compact {
   width: min(88vw, 390px);
   height: auto;
-  min-height: 200px;
+  min-height: 0;
   max-height: calc(100vh - 56px);
   resize: none;
 }
@@ -568,36 +568,13 @@ body {
   color: #273240;
 }
 
-.about-app__specs {
-  margin: 0;
-  padding: 10px 12px;
-  border-radius: 8px;
-  border: 1px solid rgba(112, 126, 144, 0.35);
-  background: rgba(255, 255, 255, 0.66);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.08);
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.about-app__spec-row {
-  display: grid;
-  grid-template-columns: 74px 1fr;
-  gap: 8px;
-  font-size: 0.78rem;
-  align-items: baseline;
-}
-
-.about-app__spec-row dt {
-  font-weight: 700;
-  color: #425062;
-  text-align: right;
-}
-
-.about-app__spec-row dd {
-  margin: 0;
-  color: #151c24;
+.about-app__copyright {
+  margin: 6px 0 0;
+  text-align: center;
+  font-size: 0.7rem;
   font-weight: 500;
+  color: #5b6a7c;
+  letter-spacing: 0.02em;
 }
 
 .aqua-pill {
@@ -720,13 +697,27 @@ body {
 
 @media (max-width: 720px) {
   .browser-window,
-  .browser-window--compact,
   .browser-window--zoomed {
     left: 6px !important;
     top: 34px !important;
     width: calc(100vw - 12px);
     height: calc(100dvh - 34px - 6px);
     max-height: none;
+    resize: none;
+    border-radius: 12px;
+  }
+
+  .browser-window--compact {
+    left: 16px !important;
+    right: 16px !important;
+    top: 34px !important;
+    bottom: 16px !important;
+    margin: auto;
+    width: min(calc(100vw - 32px), 340px);
+    min-width: 0;
+    height: fit-content;
+    min-height: 0;
+    max-height: calc(100dvh - 64px);
     resize: none;
     border-radius: 12px;
   }
@@ -771,10 +762,6 @@ body {
   .os-window__app-body {
     padding: 16px;
     max-height: none;
-  }
-
-  .about-app__spec-row {
-    grid-template-columns: 64px 1fr;
   }
 
   .browser-window__fallback {

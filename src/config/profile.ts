@@ -1,8 +1,3 @@
-export type ProfileSpec = {
-  label: string;
-  value: string;
-};
-
 export type ContactLink = {
   label: string;
   handle: string;
@@ -13,7 +8,7 @@ export type SiteProfile = {
   osName: string;
   osVersion: string;
   tagline: string;
-  specs: ProfileSpec[];
+  copyright: string;
   contact: {
     email: string;
     note: string;
@@ -24,15 +19,12 @@ export type SiteProfile = {
 // Customize your abelOS identity, bio tagline, and contact links here.
 export const siteProfile: SiteProfile = {
   osName: "abelOS",
-  osVersion: "Version 1.0",
+  osVersion: "Version 2.4",
   tagline: "Personal space in orbit.",
-  specs: [
-    { label: "System", value: "abelOS" },
-    { label: "Pages", value: "Thoughts · Blog" },
-  ],
+  copyright: "© 2026",
   contact: {
     email: "abel22561@gmail.com",
-    note: "Reach out anytime.",
+    note: "Talk to me.",
     links: [
       {
         label: "GitHub",

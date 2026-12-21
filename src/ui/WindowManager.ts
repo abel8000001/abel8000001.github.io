@@ -88,19 +88,26 @@ export class WindowManager {
     const controls = document.createElement("div");
     controls.className = "browser-window__controls";
 
+    const isCompact = request.kind === "app" && Boolean(request.compact);
+
     const close = createControlButton("close", "Close window", "button_red.webp");
     const restoreSize = createControlButton(
       "minimize",
       "Restore original size",
       "button_yellow.webp"
     );
-    const zoom = createControlButton("zoom", "Zoom window", "button_green.webp");
+    const zoom = isCompact
+      ? null
+      : createControlButton("zoom", "Zoom window", "button_green.webp");
 
     const title = document.createElement("h2");
     title.className = "browser-window__title";
     title.textContent = request.title;
 
-    controls.append(close, restoreSize, zoom);
+    controls.append(close, restoreSize);
+    if (zoom) {
+      controls.append(zoom);
+    }
 
     const rightSlot = document.createElement("div");
     rightSlot.className = "browser-window__titlebar-right";
@@ -163,11 +170,13 @@ export class WindowManager {
       this.focus(request.id);
       this.onSound?.("click");
     });
-    zoom.addEventListener("click", () => {
-      element.classList.toggle("browser-window--zoomed");
-      this.focus(request.id);
-      this.onSound?.("click");
-    });
+    if (zoom) {
+      zoom.addEventListener("click", () => {
+        element.classList.toggle("browser-window--zoomed");
+        this.focus(request.id);
+        this.onSound?.("click");
+      });
+    }
 
     element.addEventListener("pointerdown", () => this.focus(request.id));
   }
